@@ -21,6 +21,8 @@ I prompt descrivono soggetti, simboli e palette di ogni carta:
 - [Prompt degli Arcani Minori](./prompt_arcani_minori.md): i 40 simboli
   numerati, dall'asso al dieci, illustrati senza personaggi e disposti secondo
   la quantità indicata.
+- [Prompt delle Carte di Corte](./prompt_carte_corte.md): personaggi, pose e
+  simboli per i 16 Fanti, Cavalieri, Regine e Re.
 
 I prompt sono riferimenti per creare o ripensare le illustrazioni; il generatore
 del PDF usa i file immagine nelle cartelle del progetto, non legge direttamente
@@ -76,6 +78,9 @@ Le 16 carte di corte completano i semi:
 | Coppe | Amore | Nabu | Niobe | Terador |
 | Spade | Stormy | Riven | Icy | Valtor |
 | Denari | Chatta | Helia | Luna | Radius |
+
+Le ispirazioni e le descrizioni visive complete delle carte di corte sono
+raccolte nel [relativo prompt](./prompt_carte_corte.md).
 
 ## Modificare o rigenerare le carte
 
