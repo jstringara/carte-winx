@@ -114,17 +114,18 @@ segni di taglio, modifica i parametri di impaginazione nello script.
 
    Le dipendenze (`pillow` e `reportlab`) sono dichiarate nello script e uv le
    gestisce automaticamente.
-3. Il PDF viene creato in `output/tarocchi_winx_A4.pdf`. La cartella `output/`
+3. Il PDF viene creato in `output/tarocchi_winx_A4_landscape.pdf`. La cartella `output/`
    viene creata se manca ed è esclusa da Git.
-4. Stampa su fogli **A4**, in fronte-retro con rilegatura sul **lato lungo**,
-   alla dimensione effettiva (**100%**, senza adattare o ridimensionare la
-   pagina).
+4. Stampa su fogli **A4 orizzontali**, in fronte-retro con rilegatura sul
+   **lato lungo**, alla dimensione effettiva (**100%**, senza adattare o
+   ridimensionare la pagina).
 
-Il PDF ha **40 pagine A4**: 20 pagine fronte e 20 pagine retro. Ogni pagina
-dispone le carte su una griglia 2×2; le carte misurano 70 × 105 mm. Sono inclusi
-2 mm di abbondanza, il colore di fondo del retro campionato dal bordo di
-`retro.jpeg` e i segni di taglio. L'ultima griglia contiene le due carte
-rimanenti del mazzo.
+Il PDF ha **20 pagine A4 orizzontali**: 10 pagine fronte e 10 pagine retro.
+Ogni pagina dispone otto carte su una griglia 4×2; le carte misurano 49,6 × 74,4
+mm. La griglia usa meglio la larghezza del foglio senza superare i margini di
+sicurezza; lo spazio tra le carte mantiene separati i segni di taglio. Sono
+inclusi 2 mm di abbondanza e il colore di fondo del retro campionato dal bordo
+di `retro.jpeg`.
 
 ## Repository
 

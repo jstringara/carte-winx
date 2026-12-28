@@ -6,7 +6,7 @@
 #   "reportlab",
 # ]
 # ///
-"""Generate an A4 duplex-printable Winx tarot PDF from the source images."""
+"""Generate a landscape A4 duplex-printable Winx tarot PDF from the source images."""
 
 from __future__ import annotations
 
@@ -15,17 +15,20 @@ import statistics
 from pathlib import Path
 
 from PIL import Image
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 
 ROOT = Path(__file__).resolve().parent
-OUTPUT = ROOT / "output" / "tarocchi_winx_A4.pdf"
-CARD_WIDTH_MM = 70.0
-CARD_HEIGHT_MM = 105.0
-GAP_MM = 10.0
+OUTPUT = ROOT / "output" / "tarocchi_winx_A4_landscape.pdf"
+CARD_WIDTH_MM = 49.6
+CARD_HEIGHT_MM = 74.4
+CARDS_PER_ROW = 4
+ROWS_PER_PAGE = 2
+CARDS_PER_PAGE = CARDS_PER_ROW * ROWS_PER_PAGE
+GAP_MM = 14.0
 BLEED_MM = 2.0
 CROP_OFFSET_MM = 1.5
 CROP_LENGTH_MM = 5.0
@@ -210,13 +213,13 @@ def main() -> None:
     back_reader = ImageReader(back_image)
     card_readers = [ImageReader(crop_to_tarot_ratio(path)) for path in cards]
 
-    page_width, page_height = A4
+    page_width, page_height = landscape(A4)
     card_width = CARD_WIDTH_MM * mm
     card_height = CARD_HEIGHT_MM * mm
     gap = GAP_MM * mm
     bleed = BLEED_MM * mm
-    start_x = (page_width - (2 * card_width + gap)) / 2
-    start_y = (page_height - (2 * card_height + gap)) / 2
+    start_x = (page_width - (CARDS_PER_ROW * card_width + (CARDS_PER_ROW - 1) * gap)) / 2
+    start_y = (page_height - (ROWS_PER_PAGE * card_height + (ROWS_PER_PAGE - 1) * gap)) / 2
 
     # Include both the 2 mm bleed and the full crop-mark reach in the bounds check.
     outer_min_x = start_x - bleed - (CROP_OFFSET_MM + CROP_LENGTH_MM) * mm
@@ -227,42 +230,44 @@ def main() -> None:
     assert outer_max_x <= page_width - 15 * mm and outer_max_y <= page_height - 15 * mm
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    pdf = canvas.Canvas(str(OUTPUT), pagesize=A4, pageCompression=1)
-    pdf.setTitle("Tarocchi Winx - A4 fronte/retro")
+    pdf = canvas.Canvas(str(OUTPUT), pagesize=landscape(A4), pageCompression=1)
+    pdf.setTitle("Tarocchi Winx - A4 orizzontale fronte/retro")
     pdf.setAuthor("Generato con genera_tarocchi.py")
     slot_positions = [
-        (start_x, start_y + card_height + gap),
-        (start_x + card_width + gap, start_y + card_height + gap),
-        (start_x, start_y),
-        (start_x + card_width + gap, start_y),
+        (
+            start_x + column * (card_width + gap),
+            start_y + (ROWS_PER_PAGE - row - 1) * (card_height + gap),
+        )
+        for row in range(ROWS_PER_PAGE)
+        for column in range(CARDS_PER_ROW)
     ]
 
-    for first in range(0, len(card_readers), 4):
-        batch = card_readers[first:first + 4]
+    for first in range(0, len(card_readers), CARDS_PER_PAGE):
+        batch = card_readers[first:first + CARDS_PER_PAGE]
         for slot, image_reader in enumerate(batch):
             x, y = slot_positions[slot]
             pdf.drawImage(image_reader, x, y, width=card_width, height=card_height, mask="auto")
             draw_crop_marks(pdf, x, y, card_width, card_height)
         pdf.showPage()
 
-        # Reverse the column placement on the reverse side for long-edge duplex.
+        # Reverse the row placement on the reverse side for landscape long-edge duplex.
         for slot in range(len(batch)):
             x, y = slot_positions[slot]
-            back_x = page_width - x - card_width
+            back_y = page_height - y - card_height
             pdf.setFillColorRGB(*(channel / 255 for channel in back_color))
-            pdf.rect(back_x - bleed, y - bleed, card_width + 2 * bleed, card_height + 2 * bleed,
+            pdf.rect(x - bleed, back_y - bleed, card_width + 2 * bleed, card_height + 2 * bleed,
                      stroke=0, fill=1)
-            pdf.drawImage(back_reader, back_x, y, width=card_width, height=card_height, mask="auto")
-            draw_crop_marks(pdf, back_x, y, card_width, card_height)
+            pdf.drawImage(back_reader, x, back_y, width=card_width, height=card_height, mask="auto")
+            draw_crop_marks(pdf, x, back_y, card_width, card_height)
         pdf.showPage()
 
     pdf.save()
-    expected_pages = ((len(cards) + 3) // 4) * 2
+    expected_pages = ((len(cards) + CARDS_PER_PAGE - 1) // CARDS_PER_PAGE) * 2
     validate_pdf(OUTPUT, expected_pages, page_width, page_height)
     print("Ordine: Arcani Maggiori 0-XXI, poi bastoni, coppe, spade, denari")
     print(f"Carte: {len(cards)} (22 Arcani Maggiori + 56 Arcani Minori)")
     print(f"PDF: {OUTPUT}")
-    print(f"Pagine verificate: {expected_pages}, formato A4 (210 x 297 mm)")
+    print(f"Pagine verificate: {expected_pages}, formato A4 orizzontale (297 x 210 mm)")
     print(f"Colore bleed retro campionato: RGB{back_color}")
 
 
