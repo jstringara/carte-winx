@@ -1,0 +1,16 @@
+output/
+*.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Temporary files
+_tmp_*
+*.tmp
+*.temp
+*~
+.DS_Store
+Thumbs.db
