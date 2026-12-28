@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import statistics
 from pathlib import Path
@@ -23,7 +22,7 @@ from reportlab.pdfgen import canvas
 
 
 ROOT = Path(__file__).resolve().parent
-OUTPUT = ROOT / "tarocchi_winx_A4.pdf"
+OUTPUT = ROOT / "output" / "tarocchi_winx_A4.pdf"
 CARD_WIDTH_MM = 70.0
 CARD_HEIGHT_MM = 105.0
 GAP_MM = 10.0
@@ -31,7 +30,14 @@ BLEED_MM = 2.0
 CROP_OFFSET_MM = 1.5
 CROP_LENGTH_MM = 5.0
 EXPECTED_NUMBERS = set(range(22))
-SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MINOR_SUITS = ("bastoni", "coppe", "spade", "denari")
+MINOR_CARD_ORDER = tuple(str(number) for number in range(1, 11)) + (
+    "fante",
+    "cavaliere",
+    "regina",
+    "re",
+)
 ROMAN_VALUES = {
     "0": 0,
     "I": 1,
@@ -62,7 +68,11 @@ CARD_PREFIX = re.compile(r"^\s*(0|[ivxlcdm]+)(?=$|[\s_-])", re.IGNORECASE)
 def is_temporary(path: Path) -> bool:
     name = path.name
     lower_name = name.casefold()
-    return name.startswith((".", "~", "$")) or lower_name.endswith(("~", ".tmp", ".temp"))
+    return (
+        name.startswith((".", "~", "$"))
+        or lower_name.startswith("_tmp_")
+        or lower_name.endswith(("~", ".tmp", ".temp"))
+    )
 
 
 def parse_card_number(path: Path) -> int | None:
@@ -72,42 +82,13 @@ def parse_card_number(path: Path) -> int | None:
     return ROMAN_VALUES.get(match.group(1).upper())
 
 
-def find_asset_directory() -> Path:
-    candidates: list[tuple[int, int, Path]] = []
-    ignored_dirs = {".git", ".venv", "venv", "__pycache__", "node_modules"}
-    for current, dirnames, filenames in os.walk(ROOT):
-        dirnames[:] = [
-            name for name in dirnames
-            if name.casefold() not in ignored_dirs and not name.startswith(".")
-        ]
-        folder = Path(current)
-        images = [
-            folder / name for name in filenames
-            if Path(name).suffix.casefold() in SUPPORTED_EXTENSIONS
-            and not is_temporary(Path(name))
-        ]
-        has_back = any(image.stem.casefold() == "retro" for image in images)
-        if not has_back:
-            continue
-        numbered = [image for image in images if parse_card_number(image) is not None]
-        candidates.append((len(numbered), -len(folder.relative_to(ROOT).parts), folder))
-
-    if not candidates:
-        raise FileNotFoundError(f"Nessuna cartella con retro.jpg/png trovata sotto {ROOT}")
-    return max(candidates, key=lambda item: (item[0], item[1]))[2]
-
-
-def load_assets(folder: Path) -> tuple[list[tuple[int, Path]], Path]:
+def load_major_cards(folder: Path) -> list[Path]:
     images = [
         path for path in folder.iterdir()
         if path.is_file()
         and path.suffix.casefold() in SUPPORTED_EXTENSIONS
         and not is_temporary(path)
     ]
-    backs = [image for image in images if image.stem.casefold() == "retro"]
-    if len(backs) != 1:
-        raise ValueError(f"Atteso un solo file retro.jpg/png in {folder}, trovati {len(backs)}")
-
     by_number: dict[int, Path] = {}
     for image in images:
         number = parse_card_number(image)
@@ -121,7 +102,43 @@ def load_assets(folder: Path) -> tuple[list[tuple[int, Path]], Path]:
     unexpected = sorted(by_number.keys() - EXPECTED_NUMBERS)
     if missing or unexpected or len(by_number) != 22:
         raise ValueError(f"Carte non valide in {folder}: mancanti={missing}, inattese={unexpected}")
-    return sorted(by_number.items()), backs[0]
+    return [by_number[number] for number in range(22)]
+
+
+def load_minor_cards(folder: Path, suit: str) -> list[Path]:
+    expected_stems = [f"{suit}_{card}".casefold() for card in MINOR_CARD_ORDER]
+    images = [
+        path for path in folder.iterdir()
+        if path.is_file()
+        and path.suffix.casefold() in SUPPORTED_EXTENSIONS
+        and not is_temporary(path)
+    ]
+    by_stem: dict[str, Path] = {}
+    for image in images:
+        stem = image.stem.casefold()
+        if stem not in expected_stems:
+            continue
+        if stem in by_stem:
+            raise ValueError(f"Carta {stem} duplicata: {by_stem[stem].name}, {image.name}")
+        by_stem[stem] = image
+
+    missing = [stem for stem in expected_stems if stem not in by_stem]
+    if missing:
+        raise ValueError(f"Carte mancanti in {folder}: {missing}")
+    return [by_stem[stem] for stem in expected_stems]
+
+
+def load_assets() -> tuple[list[Path], Path]:
+    major_cards = load_major_cards(ROOT / "arcani_maggiori")
+    minor_cards = [
+        card
+        for suit in MINOR_SUITS
+        for card in load_minor_cards(ROOT / suit, suit)
+    ]
+    back_path = ROOT / "retro.jpeg"
+    if not back_path.is_file():
+        raise FileNotFoundError(f"File del retro non trovato: {back_path}")
+    return major_cards + minor_cards, back_path
 
 
 def crop_to_tarot_ratio(path: Path) -> Image.Image:
@@ -185,12 +202,13 @@ def validate_pdf(path: Path, expected_pages: int, page_width: float, page_height
 
 
 def main() -> None:
-    asset_dir = find_asset_directory()
-    cards, back_path = load_assets(asset_dir)
+    cards, back_path = load_assets()
+    if len(cards) != 78:
+        raise ValueError(f"Attese 78 carte, trovate {len(cards)}")
     back_image = crop_to_tarot_ratio(back_path)
     back_color = sample_edge_color(back_image)
     back_reader = ImageReader(back_image)
-    card_readers = [(number, ImageReader(crop_to_tarot_ratio(path))) for number, path in cards]
+    card_readers = [ImageReader(crop_to_tarot_ratio(path)) for path in cards]
 
     page_width, page_height = A4
     card_width = CARD_WIDTH_MM * mm
@@ -208,6 +226,7 @@ def main() -> None:
     assert outer_min_x >= 15 * mm and outer_min_y >= 15 * mm
     assert outer_max_x <= page_width - 15 * mm and outer_max_y <= page_height - 15 * mm
 
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     pdf = canvas.Canvas(str(OUTPUT), pagesize=A4, pageCompression=1)
     pdf.setTitle("Tarocchi Winx - A4 fronte/retro")
     pdf.setAuthor("Generato con genera_tarocchi.py")
@@ -220,7 +239,7 @@ def main() -> None:
 
     for first in range(0, len(card_readers), 4):
         batch = card_readers[first:first + 4]
-        for slot, (_, image_reader) in enumerate(batch):
+        for slot, image_reader in enumerate(batch):
             x, y = slot_positions[slot]
             pdf.drawImage(image_reader, x, y, width=card_width, height=card_height, mask="auto")
             draw_crop_marks(pdf, x, y, card_width, card_height)
@@ -240,8 +259,8 @@ def main() -> None:
     pdf.save()
     expected_pages = ((len(cards) + 3) // 4) * 2
     validate_pdf(OUTPUT, expected_pages, page_width, page_height)
-    print(f"Cartella immagini: {asset_dir}")
-    print(f"Carte: {len(cards)} (ordinate da 0 a XXI)")
+    print("Ordine: Arcani Maggiori 0-XXI, poi bastoni, coppe, spade, denari")
+    print(f"Carte: {len(cards)} (22 Arcani Maggiori + 56 Arcani Minori)")
     print(f"PDF: {OUTPUT}")
     print(f"Pagine verificate: {expected_pages}, formato A4 (210 x 297 mm)")
     print(f"Colore bleed retro campionato: RGB{back_color}")
